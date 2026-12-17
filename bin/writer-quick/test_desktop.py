@@ -106,6 +106,21 @@ class DesktopTests(TestCase):
         self.w.toggle()
         self.assertEqual(e.value(),"한글")
 
+    def test_theme_buttons_preserve_edit(self):
+        w = self.w
+        ed = w.page()
+        ed.insertPlainText("한글 메모")
+        ed.selectAll()
+        for b, dark in [(w.theme_button, True), (w.light_button, False)]:
+            b.click()
+            self.assertTrue(b.isChecked())
+            self.assertEqual(w.dark, dark)
+            self.assertEqual(ed.textCursor().selectedText(), "한글 메모")
+            self.assertTrue(ed.document().isUndoAvailable())
+        w.set_theme(None)
+        self.assertTrue(self.settings.value("systemTheme", type=bool))
+        self.assertEqual(ed.toPlainText(), "한글 메모")
+
     def test_theme_and_caption(self):
         w = self.w
         self.assertFalse(w.page().document().isModified())
@@ -182,7 +197,7 @@ class DesktopTests(TestCase):
         for _ in range(10):
             w.add()
         self.app.processEvents()
-        self.assertLess(w.tabs.geometry().right(),w.theme_button.x())
+        self.assertLess(w.tabs.geometry().right(),w.switch.x())
         w.step(1)
         self.assertIs(w.page(),second)
 

@@ -143,7 +143,7 @@ class SymbolButton(QPushButton):
 
 
 def button(layout, label, tip, handler, kind="tool", width=ICON_WIDTH):
-    btn = QPushButton(label) if kind in ("menu", "writer") else SymbolButton(label)
+    btn = QPushButton(label) if kind in ("menu", "writer", "theme") else SymbolButton(label)
     btn.setObjectName(kind)
     btn.setToolTip(tip)
     btn.setAccessibleName(tip)
@@ -279,9 +279,21 @@ class Window(QWidget):
         button(bar, "\ue710", "새 탭  Ctrl+T", self.add)
         button(bar, "\ue70d", "전체 메모 목록  Alt+↓", self.list_tabs)
         bar.addStretch(1)
-        bar.addSpacing(46)
-        self.theme_button = button(bar, "", "테마 변경", self.toggle)
-        bar.addSpacing(6)
+        self.switch = QFrame()
+        self.switch.setObjectName("appearance")
+        self.switch.setFixedHeight(32)
+        switch = QHBoxLayout(self.switch)
+        switch.setContentsMargins(3, 3, 3, 3)
+        switch.setSpacing(2)
+        bar.addWidget(self.switch)
+        self.light_button = button(switch, "밝게", "라이트 모드", lambda: self.set_theme(False), "theme", 74)
+        self.theme_button = button(switch, "어둡게", "다크 모드", lambda: self.set_theme(True), "theme", 82)
+        for option in (self.light_button, self.theme_button):
+            option.setFixedHeight(26)
+            option.setCheckable(True)
+            option.setAutoExclusive(True)
+            option.setFocusPolicy(Qt.TabFocus)
+        bar.addSpacing(12)
         button(bar, "\ue921", "최소화", self.showMinimized, "window", 46)
         self.max_button = button(bar, "\ue922", "최대화", self.maximize, "window", 46)
         button(bar, "\ue8bb", "닫기", self.close, "exit", 46)
@@ -300,6 +312,9 @@ class Window(QWidget):
         status.addWidget(self.message,1)
         status.addSpacing(22)
         status.addWidget(self.mode)
+        QApplication.styleHints().colorSchemeChanged.connect(self.system_changed)
+        if self.settings.value("systemTheme", False, type=bool):
+            self.dark = QApplication.styleHints().colorScheme() == Qt.ColorScheme.Dark
         self.apply_theme()
         self.add()
         self.timer = QTimer(self)
@@ -378,7 +393,8 @@ class Window(QWidget):
         for label, seq, delta in [("확대","Ctrl++",1), ("축소","Ctrl+-",-1), ("기본 크기","Ctrl+0",0)]:
             action(label, seq, lambda d=delta: self.page().zoom(d), view)
         action("자동 줄 바꿈","",self.wrap,view)
-        action("밝게 / 어둡게","Ctrl+Shift+D",self.toggle,view)
+        action("다크 모드 전환","Ctrl+Shift+D",self.toggle,view)
+        action("시스템 테마 따르기",None,lambda: self.set_theme(None),view)
         action("새 탭","Ctrl+N",self.add)
         action("다음 탭","Ctrl+Tab",lambda: self.step(1))
         action("이전 탭","Ctrl+Shift+Tab",lambda: self.step(-1))
@@ -397,22 +413,34 @@ class Window(QWidget):
 
 
     def toggle(self):
+        self.set_theme(not self.dark)
+
+    def system_changed(self, scheme):
+        if self.settings.value("systemTheme", False, type=bool):
+            self.dark = scheme == Qt.ColorScheme.Dark
+            self.apply_theme()
+
+    def set_theme(self, dark):
         if not self.page().commit_input():
+            self.apply_theme()
             return
-        self.dark = not self.dark
+        self.settings.setValue("systemTheme",dark is None)
+        self.dark = QApplication.styleHints().colorScheme() == Qt.ColorScheme.Dark if dark is None else dark
         self.settings.setValue("dark",self.dark)
         self.settings.sync()
         self.apply_theme()
 
     def apply_theme(self):
         bar, paper, ink, muted, hover, line, blue, select = (
-            ("#202126","#292b31","#f0f1f4","#b5b9c4","#393d46","#40434b","#8ac7ff","#30557d")
+            ("#191b20","#23252a","#f0f1f4","#b5b9c4","#393d46","#40434b","#90c6ff","#30557d")
             if self.dark else
-            ("#e9edf3","#ffffff","#1a2331","#586475","#dae3ef","#e1e5ec","#136cb7","#cce6ff"))
-        self.theme_button.setText("\ue706" if self.dark else "\ue708")
-        tip = "라이트 모드" if self.dark else "다크 모드"
-        self.theme_button.setToolTip(tip+"  Ctrl+Shift+D")
-        self.theme_button.setAccessibleName(tip)
+            ("#eff1f5","#ffffff","#1a2331","#586475","#dae3ef","#e1e5ec","#136cb7","#cce6ff"))
+        for b, enabled, symbol in [(self.light_button, not self.dark, "\ue706"),
+                                   (self.theme_button, self.dark, "\ue708")]:
+            b.setChecked(enabled)
+            b.setIcon(glyph(symbol, blue if enabled else muted))
+            b.setIconSize(QSize(16,16))
+        self.theme_button.setToolTip("다크 모드 전환  Ctrl+Shift+D")
         self.setWindowIcon(glyph("\ue70b",blue))
         self.setStyleSheet(f"""
             QWidget#shell {{background:{bar}; border:1px solid {line};}}
@@ -431,7 +459,12 @@ class Window(QWidget):
             QPushButton {{font:11pt 'Segoe Fluent Icons';color:{ink};
                           background:transparent;border:none;border-radius:5px;}}
             QPushButton#menu, QPushButton#writer {{font:10pt '맑은 고딕';}}
-            QPushButton#writer {{color:{blue};}}
+            QPushButton#writer {{color:{blue};background:{bar};border-radius:8px;}}
+            QFrame#appearance {{background:{line};border-radius:10px;}}
+            QPushButton#theme {{font:9pt '맑은 고딕';color:{muted};border-radius:7px;}}
+            QPushButton#theme:checked {{background:{paper};color:{blue};font-weight:600;}}
+            QPushButton#theme:focus {{border:1px solid {blue};}}
+            QPushButton#theme:!checked:hover, QPushButton#writer:hover {{background:{hover};}}
             QPushButton#window, QPushButton#exit {{font:9pt 'Segoe Fluent Icons';border-radius:0;}}
             QPushButton#tabClose {{margin:0 6px;font:8pt 'Segoe Fluent Icons';color:{muted};}}
             QPushButton:hover {{background:{hover};}}
@@ -472,7 +505,7 @@ class Window(QWidget):
         self.tabs.setTabToolTip(index, str(editor.path or name))
         self.tabs.setTabIcon(index, self.lock_icon if editor.password else self.doc_icon)
         if self.page() is editor:
-            self.setWindowTitle(name + " — Writer 경량판 3.2")
+            self.setWindowTitle(name + " — Writer 경량판 3.3")
 
     def status(self):
         ed = self.page()
