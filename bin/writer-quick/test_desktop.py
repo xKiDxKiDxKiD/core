@@ -75,6 +75,48 @@ class DesktopTests(TestCase):
         self.app.processEvents()
         self.assertFalse(w.isMaximized())
 
+    def test_symbol_alignment(self):
+        from desktop import SymbolButton
+        from PySide6.QtCore import QPoint
+        w = self.w
+        w.add()
+        w.tabs.setCurrentIndex(0)
+        for dark in (False, True):
+            if w.dark != dark:
+                w.toggle()
+            self.app.processEvents()
+            pix = w.grab()
+            image = pix.toImage()
+            scale = pix.devicePixelRatio()
+
+            def center(x, y, width, height):
+                pixels = []
+                for j in range(round(y*scale), round((y+height)*scale)):
+                    for i in range(round(x*scale), round((x+width)*scale)):
+                        light = image.pixelColor(i, j).lightness()
+                        if (light > 100 if dark else light < 174):
+                            pixels.append((i, j))
+                self.assertTrue(pixels)
+                cols, rows = zip(*pixels)
+                return ((min(cols)+max(cols)+1)/(2*scale),
+                        (min(rows)+max(rows)+1)/(2*scale))
+
+            title_y = w.header.y() + w.header.height()/2
+            _, doc_y = center(18, 7, 24, 32)
+            self.assertAlmostEqual(doc_y, title_y, delta=1)
+            for button in w.findChildren(SymbolButton):
+                if not button.isVisible():
+                    continue
+                pt = button.mapTo(w, QPoint())
+                x, y = center(pt.x(), pt.y(), button.width(), button.height())
+                self.assertAlmostEqual(x, pt.x()+button.width()/2, delta=1)
+                self.assertAlmostEqual(y, pt.y()+button.height()/2, delta=1)
+                if pt.y() < 44:
+                    self.assertAlmostEqual(y, title_y, delta=1)
+            close = w.tabs.tabButton(0, QTabBar.RightSide)
+            r = w.tabs.tabRect(0)
+            self.assertAlmostEqual(close.x()+close.width()/2, r.width()-20, delta=2)
+
     def test_tabs(self):
         w=self.w
         first=w.page()

@@ -6,11 +6,11 @@ import os
 from pathlib import Path
 import sys
 
-from PySide6.QtCore import Qt, QSettings, QTimer, QEvent, QSize
-from PySide6.QtGui import QAction, QColor, QFont, QIcon, QPainter, QPixmap, QTextCursor
+from PySide6.QtCore import Qt, QSettings, QTimer, QEvent, QSize, QPointF
+from PySide6.QtGui import QAction, QColor, QFont, QIcon, QPainter, QPainterPath, QPixmap, QTextCursor
 from PySide6.QtWidgets import (QApplication, QWidget, QFrame, QHBoxLayout, QVBoxLayout,
     QTabBar, QStackedWidget, QPlainTextEdit, QLabel, QPushButton, QMenu, QInputDialog,
-    QLineEdit, QFileDialog, QMessageBox, QSizePolicy)
+    QLineEdit, QFileDialog, QMessageBox, QSizePolicy, QStyle, QStyleOptionButton, QStylePainter)
 
 from documents import PLAIN, RICH, snapshot
 from launcher import launch_writer
@@ -112,25 +112,56 @@ def row(parent, name, height, margin=0):
     return layout
 
 
-def button(layout, label, tip, handler, kind="tool", width=36):
-    btn = QPushButton(label)
+HEADER_HEIGHT = 44
+ICON_WIDTH = 36
+
+
+def centered_symbol(painter, rect, symbol, font, color):
+    # Center the outline, independent of Fluent's advance width and baseline.
+    path = QPainterPath()
+    path.addText(QPointF(0, 0), font, symbol)
+    center = path.boundingRect().center()
+    painter.save()
+    painter.setRenderHint(QPainter.Antialiasing)
+    painter.translate(rect.width()/2 - center.x(), rect.height()/2 - center.y())
+    painter.fillPath(path, color)
+    painter.restore()
+
+
+class SymbolButton(QPushButton):
+    def paintEvent(self, event):
+        option = QStyleOptionButton()
+        self.initStyleOption(option)
+        option.text = ""
+        painter = QStylePainter(self)
+        painter.drawControl(QStyle.CE_PushButton, option)
+        color = option.palette.buttonText().color()
+        if self.objectName() == "exit" and self.underMouse():
+            color = QColor("white")
+        centered_symbol(painter, self.rect(), self.text(), self.font(), color)
+        painter.end()
+
+
+def button(layout, label, tip, handler, kind="tool", width=ICON_WIDTH):
+    btn = QPushButton(label) if kind in ("menu", "writer") else SymbolButton(label)
     btn.setObjectName(kind)
     btn.setToolTip(tip)
     btn.setAccessibleName(tip)
     btn.setFocusPolicy(Qt.NoFocus)
-    btn.setFixedSize(width, 43 if kind in ("window", "exit") else 30)
+    btn.setFixedSize(width, HEADER_HEIGHT if kind in ("window", "exit") else 30)
     btn.clicked.connect(lambda checked=False: handler())
     layout.addWidget(btn)
     return btn
 
 
-def glyph(symbol, color):
+def glyph(symbol, color, *, tab=False):
     pix = QPixmap(36, 36)
     pix.fill(Qt.transparent)
     painter = QPainter(pix)
-    painter.setFont(QFont("Segoe Fluent Icons", 16))
-    painter.setPen(QColor(color))
-    painter.drawText(pix.rect(), Qt.AlignCenter, symbol)
+    if tab:
+        # Fusion places the 18px icon box one pixel above the tab center.
+        painter.translate(0, 2)
+    centered_symbol(painter, pix.rect(), symbol, QFont("Segoe Fluent Icons", 18), QColor(color))
     painter.end()
     return QIcon(pix)
 
@@ -153,7 +184,7 @@ class Window(QWidget):
         self.main.setSpacing(0)
         self.header = TitleRow()
         self.header.setObjectName("title")
-        self.header.setFixedHeight(43)
+        self.header.setFixedHeight(HEADER_HEIGHT)
         self.main.addWidget(self.header)
         bar = QHBoxLayout(self.header)
         bar.setContentsMargins(9, 0, 0, 0)
@@ -161,20 +192,20 @@ class Window(QWidget):
         self.tabs = QTabBar()
         self.tabs.setExpanding(False)
         self.tabs.setElideMode(Qt.ElideMiddle)
-        self.tabs.setMinimumWidth(135)
+        self.tabs.setMinimumWidth(140)
         self.tabs.setUsesScrollButtons(True)
         self.tabs.setDrawBase(False)
         self.tabs.setFocusPolicy(Qt.NoFocus)
         self.tabs.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
-        self.tabs.setFixedHeight(37)
-        self.tabs.setIconSize(QSize(17,17))
-        bar.addWidget(self.tabs, 0, Qt.AlignBottom)
+        self.tabs.setFixedHeight(HEADER_HEIGHT)
+        self.tabs.setIconSize(QSize(18,18))
+        bar.addWidget(self.tabs)
         self.tabs.currentChanged.connect(self.changed)
         self.tabs.tabBarDoubleClicked.connect(lambda i: self.maximize() if i < 0 else None)
         self.tabs.installEventFilter(self)
         bar.addSpacing(4)
-        button(bar, "\ue710", "새 탭  Ctrl+T", self.add, width=34)
-        button(bar, "\ue70d", "전체 메모 목록  Alt+↓", self.list_tabs, width=30)
+        button(bar, "\ue710", "새 탭  Ctrl+T", self.add)
+        button(bar, "\ue70d", "전체 메모 목록  Alt+↓", self.list_tabs)
         bar.addStretch(1)
         bar.addSpacing(46)
         self.theme_button = button(bar, "", "테마 변경", self.toggle)
@@ -320,8 +351,8 @@ class Window(QWidget):
             QPlainTextEdit {{border:none;background:{paper};color:{ink};
                             selection-color:{ink};selection-background-color:{select};}}
             QTabBar {{background:transparent;border:0;}}
-            QTabBar::tab {{color:{muted}; background:transparent; padding:0px 7px 0px 13px;
-                           min-width:110px;max-width:200px;height:37px;
+            QTabBar::tab {{color:{muted}; background:transparent; padding:0px 6px 4px 10px;
+                           min-width:110px;max-width:200px;height:36px;margin-top:4px;
                            margin-right:2px;border-top-left-radius:9px;border-top-right-radius:9px;}}
             QTabBar::tab:hover {{background:{hover};}}
             QTabBar::tab:selected {{background:{paper};color:{ink};}}
@@ -330,7 +361,7 @@ class Window(QWidget):
             QPushButton#menu, QPushButton#writer {{font:10pt '맑은 고딕';}}
             QPushButton#writer {{color:{blue};}}
             QPushButton#window, QPushButton#exit {{font:9pt 'Segoe Fluent Icons';border-radius:0;}}
-            QPushButton#tabClose {{font:8pt 'Segoe Fluent Icons';color:{muted};}}
+            QPushButton#tabClose {{margin:0 6px;font:8pt 'Segoe Fluent Icons';color:{muted};}}
             QPushButton:hover {{background:{hover};}}
             QPushButton:pressed {{background:{select};}}
             QPushButton#exit:hover {{background:#c42b1c;color:white;}}
@@ -342,8 +373,8 @@ class Window(QWidget):
             QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{height:0;}}
             QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{background:transparent;}}
         """)
-        self.doc_icon = glyph("\ue8a5", blue)
-        self.lock_icon = glyph("\ue72e", blue)
+        self.doc_icon = glyph("\ue8a5", blue, tab=True)
+        self.lock_icon = glyph("\ue72e", blue, tab=True)
         for i in range(self.pages.count()):
             self.label(self.pages.widget(i))
 
@@ -369,7 +400,7 @@ class Window(QWidget):
         self.tabs.setTabToolTip(index, str(editor.path or name))
         self.tabs.setTabIcon(index, self.lock_icon if editor.password else self.doc_icon)
         if self.page() is editor:
-            self.setWindowTitle(name + " — Writer 경량판 3.0")
+            self.setWindowTitle(name + " — Writer 경량판 3.1")
 
     def status(self):
         ed = self.page()
@@ -387,9 +418,9 @@ class Window(QWidget):
         editor = Draft(self.counter, self.folder)
         i = self.pages.addWidget(editor)
         self.tabs.addTab(self.doc_icon, f"메모 {editor.number}")
-        close = QPushButton("\ue8bb")
+        close = SymbolButton("\ue8bb")
         close.setObjectName("tabClose")
-        close.setFixedSize(24,24)
+        close.setFixedSize(38,26)
         close.setToolTip("탭 닫기  Ctrl+W")
         close.setAccessibleName("탭 닫기")
         close.setFocusPolicy(Qt.NoFocus)
