@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import sys
 import tkinter as tk
+import appearance as ui
 from tkinter import filedialog, messagebox, simpledialog, ttk
 
 from text_io import fingerprint, read_text, save_text, write_bytes
@@ -82,8 +83,6 @@ class Editor:
         if not tabs:
             root.geometry("900x620")
             root.minsize(820, 310)
-        top = ttk.Frame(root, padding=8)
-        top.pack(fill="x")
         shortcuts = {}
         for label, shortcut, action in (
                 ("＋ 새 탭" if tabs else "새 글", "n", tabs.add if tabs else self.new),
@@ -91,18 +90,18 @@ class Editor:
                 ("저장", "s", self.save), ("다른 이름으로 저장", "Shift-S", lambda: self.save(True)),
                 ("비밀번호 저장", "Shift-P", lambda: self.save(True, True)),
                 ("복구", "Shift-R", tabs.restore if tabs else self.restore), ("찾기", "f", self.find), ("Writer로 복사 ↗", "Return", self.promote)):
-            ttk.Button(top, text=label, command=action, width=-6).pack(
-                side="right" if shortcut == "Return" else "left", padx=2)
             shortcuts[shortcut] = action
+        ui.toolbar(self, root, shortcuts)
         if tabs:
-            ttk.Button(top, text="탭 닫기 ×", width=-6, command=tabs.close).pack(side="left", padx=2)
             shortcuts.update({"t": tabs.add, "w": tabs.close, "Tab": tabs.next,
                               "Shift-Tab": lambda: tabs.next(-1)})
-        self.status = tk.StringVar(value="UTF-8   ·   Ctrl+Enter로 새 Writer 문서 만들기")
-        ttk.Label(root, textvariable=self.status, padding=8, wraplength=560).pack(
-            side="bottom", fill="x")
+        self.status = tk.StringVar(value="Ctrl+Enter  ·  Writer로 복사")
         self.text = tk.Text(root, wrap="word", undo=True, maxundo=500, relief="flat",
-                            padx=24, pady=20, font=("맑은 고딕" if sys.platform == "win32" else "sans", 13), spacing2=4)
+                            padx=24, pady=19, font=(ui.FACE, 12), spacing2=4, spacing3=3,
+                            bg=ui.PAPER, fg=ui.INK, insertbackground=ui.ACCENT,
+                            selectbackground="#285779", selectforeground="#ffffff",
+                            highlightthickness=0, borderwidth=0, insertwidth=2)
+        ui.statusbar(self, root)
         scroll = ttk.Scrollbar(root, command=self.text.yview)
         scroll.pack(side="right", fill="y")
         self.text.configure(yscrollcommand=scroll.set)
@@ -216,7 +215,7 @@ class Editor:
         if self.tabs:
             self.tabs.label(self.root, title)
         else:
-            self.root.title(title + " — Writer 경량판 2.1")
+            self.root.title(title + " — Writer 경량판 2.2")
 
     def confirm(self):
         if not self.text.edit_modified():
@@ -364,9 +363,11 @@ class Notes:
         self.window = window
         window.geometry("980x650")
         window.minsize(895, 340)
+        ui.setup(window)
         self.book = ttk.Notebook(window)
-        self.book.pack(fill="both", expand=True)
         self.pages, self.serials = {}, {}
+        self.rail = ui.Rail(self)
+        self.book.pack(fill="both", expand=True)
         self.counter = 0
         self.book.bind("<<NotebookTabChanged>>", self.changed)
         self.book.bind("<Button-2>", self.middle_close)
@@ -383,8 +384,10 @@ class Notes:
 
     def label(self, frame, title):
         self.book.tab(frame, text=title if len(title) <= 25 else title[:12] + "…" + title[-11:])
+        if frame in self.pages:
+            self.rail.draw()
         if self.book.select() == str(frame):
-            self.window.title(title + " — Writer 경량판 2.1")
+            self.window.title(title + " — Writer 경량판 2.2")
 
     def changed(self, event=None):
         if self.book.select() and self.book.nametowidget(self.book.select()) in self.pages:
@@ -400,7 +403,7 @@ class Notes:
         frame = ttk.Frame(self.book)
         self.counter += 1
         self.serials[frame] = self.counter
-        self.book.add(frame, padding=1)
+        self.book.add(frame, padding=0)
         editor = Editor(frame, self)
         self.pages[frame] = editor
         self.book.select(frame)
@@ -458,13 +461,22 @@ class Notes:
         self.book.select(index)
         self.close()
 
-    def close(self):
-        editor = self.current()
+    def close(self, frame=None):
+        prior = self.current()
+        editor = self.pages.get(frame) if frame else prior
+        if not editor:
+            return
+        if editor.text.edit_modified():
+            self.book.select(editor.root)
+            self.changed()
+            self.window.update_idletasks()
         if editor.confirm():
             self.remove(editor)
-            if not self.pages:
-                self.add()
-            self.changed()
+        if not self.pages:
+            self.add()
+        elif prior.root in self.pages:
+            self.book.select(prior.root)
+        self.changed()
 
     def quit(self):
         for editor in list(self.pages.values()):

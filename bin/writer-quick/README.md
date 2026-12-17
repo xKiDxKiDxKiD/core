@@ -28,6 +28,12 @@ endings and NUL bytes are refused. Use local regular files. Atomic replacement
 can change metadata and hard links. External modification checks use metadata
 and do not lock out concurrent writers.
 
+## 탭 사용법
+
+제목 옆의 × 또는 마우스 가운데 버튼으로 탭을 닫습니다. 청록색 점은 아직
+저장하지 않은 변경을 뜻합니다. ＋로 새 메모를 추가하고 오른쪽 화살표에서
+전체 목록을 확인할 수 있습니다. Ctrl+Tab과 Ctrl+Shift+Tab으로 이동합니다.
+
 ## 비밀번호와 복구
 
 - **비밀번호 저장** 또는 Ctrl+Shift+P로 비밀번호를 두 번 입력하고

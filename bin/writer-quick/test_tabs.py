@@ -64,6 +64,53 @@ class TabTests(unittest.TestCase):
             self.assertEqual(path.read_text(encoding="utf-8"), "저장본")
             self.assertEqual(self.second.value(), "두 번째")
 
+    def hit(self, action, editor=None):
+        rail = self.notes.rail
+        rail.draw()
+        left, right, _ = next(box for box in rail.hitboxes
+                              if box[2] == (action, editor.root if editor else None))
+        return type("Point", (), {"x": (left+right)//2, "y": 22})()
+
+    def test_rail_click(self):
+        self.w.geometry("960x510+10000+10000")
+        self.w.deiconify()
+        self.w.update()
+        rail = self.notes.rail
+        x = self.hit("close", self.first)
+        with patch("quick.messagebox.askyesnocancel", return_value=None):
+            rail.press(x)
+            rail.release(x)
+        self.assertEqual(len(self.notes.pages), 2)
+        self.assertIs(self.notes.current(), self.second)
+        rail.press(x)
+        rail.release(self.hit("close", self.second))
+        self.assertEqual(len(self.notes.pages), 2)
+        with patch("quick.messagebox.askyesnocancel", return_value=False):
+            rail.press(x)
+            rail.release(x)
+        self.assertEqual(len(self.notes.pages), 1)
+        self.assertIs(self.notes.current(), self.second)
+        plus = self.hit("plus")
+        rail.press(plus)
+        rail.release(plus)
+        self.assertEqual(len(self.notes.pages), 2)
+        self.assertEqual(self.notes.current().value(), "")
+        self.assertEqual(self.second.value(), "두 번째")
+
+    def test_overflow(self):
+        self.w.geometry("910x480+10000+10000")
+        self.w.deiconify()
+        self.w.update()
+        for _ in range(10):
+            self.notes.add()
+        self.w.update()
+        self.assertGreater(self.notes.rail.first, 0)
+        self.hit("close", self.notes.current())
+        self.notes.next()
+        self.w.update()
+        self.assertEqual(self.notes.rail.first, 0)
+        self.hit("close", self.first)
+
     def test_keybindings(self):
         self.w.geometry("+10000+10000")
         self.w.deiconify()
