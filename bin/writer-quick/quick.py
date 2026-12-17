@@ -9,37 +9,7 @@ from tkinter import filedialog, messagebox, simpledialog, ttk
 
 from text_io import fingerprint, read_text, save_text, write_bytes
 
-RICH = {".odt", ".docx", ".doc", ".rtf", ".ott", ".fodt"}
-PLAIN = {".txt", ".md", ".log", ".text", ""}
-
-
-def snapshot(text, directory=None, password=None):
-    from odt_export import write_odt
-    from datetime import datetime
-    from uuid import uuid4
-    directory = directory or Path.home() / "Writer Quick"
-    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
-    path = directory / (datetime.now().strftime("Note-%Y%m%d-%H%M%S-")
-                        + uuid4().hex[:10] + ".odt")
-    if password:
-        from office_doc import encrypted_docx
-        path = path.with_suffix(".docx")
-        write_bytes(path, encrypted_docx(text, password), None)
-        return path
-    import tempfile
-    temp = tempfile.NamedTemporaryFile(dir=directory, delete=False)
-    try:
-        with temp:
-            write_odt(temp, text)
-            temp.flush()
-            os.fsync(temp.fileno())
-        if os.name == "nt":
-            os.rename(temp.name, path)
-        else:
-            os.link(temp.name, path)
-    finally:
-        Path(temp.name).unlink(missing_ok=True)
-    return path
+from documents import RICH, PLAIN, snapshot
 
 
 def ask_password(confirm=False):
@@ -95,18 +65,27 @@ class Editor:
         if tabs:
             shortcuts.update({"t": tabs.add, "w": tabs.close, "Tab": tabs.next,
                               "Shift-Tab": lambda: tabs.next(-1)})
-        self.status = tk.StringVar(value="Ctrl+Enter  ·  Writer로 복사")
+        self.status = tk.StringVar(value="")
         self.text = tk.Text(root, wrap="word", undo=True, maxundo=500, relief="flat",
-                            padx=24, pady=19, font=(ui.FACE, 12), spacing2=4, spacing3=3,
+                            padx=26, pady=20, font=(ui.FACE, 13), spacing1=2, spacing2=6, spacing3=5,
                             bg=ui.PAPER, fg=ui.INK, insertbackground=ui.ACCENT,
-                            selectbackground="#285779", selectforeground="#ffffff",
+                            selectbackground="#cce5ff", selectforeground="#142032",
                             highlightthickness=0, borderwidth=0, insertwidth=2)
         ui.statusbar(self, root)
         scroll = ttk.Scrollbar(root, command=self.text.yview)
         scroll.pack(side="right", fill="y")
         self.text.configure(yscrollcommand=scroll.set)
         self.text.pack(fill="both", expand=True)
-        self.text.bind("<<Modified>>", self.title)
+        self.text.bind("<<Modified>>", self.title, add="+")
+        self.point_size = 13
+        if sys.platform == "win32":
+            from input_win import attach
+            attach(self, ui.FACE)
+        for sequence, step in (("<Control-equal>", 1), ("<Control-plus>", 1),
+                               ("<Control-minus>", -1), ("<Control-0>", 0)):
+            self.text.bind(sequence, lambda event, n=step: self.zoom(n))
+        self.text.bind("<Control-MouseWheel>",
+                       lambda e: self.zoom(1 if e.delta > 0 else -1))
         for key, action in shortcuts.items():
             def dispatch(event, fn=action):
                 fn()
@@ -120,7 +99,15 @@ class Editor:
         if not tabs:
             root.protocol("WM_DELETE_WINDOW", self.close)
         self.title()
-        self.text.focus_set()
+        if not tabs:
+            self.text.focus_set()
+
+    def zoom(self, delta):
+        self.point_size = min(36, max(9, self.point_size + delta)) if delta else 13
+        self.text.configure(font=(ui.FACE, self.point_size))
+        self.text.see("insert")
+        self.text.event_generate("<<ZoomChanged>>")
+        return "break"
 
     def shutdown(self, event):
         if event.widget is self.root and self.worker:
@@ -215,7 +202,7 @@ class Editor:
         if self.tabs:
             self.tabs.label(self.root, title)
         else:
-            self.root.title(title + " — Writer 경량판 2.2")
+            self.root.title(title + " — Writer 경량판 2.3")
 
     def confirm(self):
         if not self.text.edit_modified():
@@ -362,13 +349,14 @@ class Notes:
     def __init__(self, window):
         self.window = window
         window.geometry("980x650")
-        window.minsize(895, 340)
+        window.minsize(630, 320)
         ui.setup(window)
         self.book = ttk.Notebook(window)
         self.pages, self.serials = {}, {}
         self.rail = ui.Rail(self)
         self.book.pack(fill="both", expand=True)
         self.counter = 0
+        self.focused_page = None
         self.book.bind("<<NotebookTabChanged>>", self.changed)
         self.book.bind("<Button-2>", self.middle_close)
         window.protocol("WM_DELETE_WINDOW", self.quit)
@@ -387,13 +375,16 @@ class Notes:
         if frame in self.pages:
             self.rail.draw()
         if self.book.select() == str(frame):
-            self.window.title(title + " — Writer 경량판 2.2")
+            self.window.title(title + " — Writer 경량판 2.3")
 
     def changed(self, event=None):
         if self.book.select() and self.book.nametowidget(self.book.select()) in self.pages:
             editor = self.current()
             editor.title()
-            editor.text.focus_set()
+            if self.focused_page is not editor.root:
+                self.focused_page = editor.root
+                if self.window.focus_get() != editor.text:
+                    editor.text.focus_set()
 
     def next(self, direction=1):
         self.book.select((self.book.index("current") + direction) % len(self.pages))

@@ -1,16 +1,16 @@
 # SPDX-License-Identifier: MPL-2.0
-"""Dark document rail and keyboard-accessible editing controls."""
+"""Document rail and keyboard-accessible editing controls."""
 import sys
 import tkinter as tk
 from tkinter import font, ttk
 
-BAR = "#0a101c"
-PAPER = "#111a29"
-LINE = "#253348"
-INK = "#e3ebf7"
-MUTED = "#9eafc8"
-HOVER = "#203048"
-ACCENT = "#7ed9e8"
+BAR = "#e9edf3"
+PAPER = "#ffffff"
+LINE = "#dce1e7"
+INK = "#1c2532"
+MUTED = "#536071"
+HOVER = "#edf2f7"
+ACCENT = "#1268b3"
 FACE = "맑은 고딕" if sys.platform == "win32" else "sans"
 
 
@@ -23,20 +23,20 @@ def setup(window):
                     bordercolor=PAPER, lightcolor=PAPER, darkcolor=PAPER, relief="flat")
     style.layout("TNotebook", [("Frame.border", {"sticky": "nswe"})])
     style.layout("TNotebook.Tab", [])
-    style.configure("Vertical.TScrollbar", background=LINE, troughcolor=PAPER,
+    style.configure("Vertical.TScrollbar", background="#c8d0da", troughcolor=PAPER,
                     bordercolor=PAPER, arrowcolor=MUTED, lightcolor=LINE, darkcolor=LINE,
                     gripcount=0, arrowsize=11)
     style.map("Vertical.TScrollbar", background=[("active", HOVER)])
     if sys.platform == "win32":
         import ctypes
         from ctypes import wintypes
-        def dark_caption():
+        def match_caption():
             hwnd = ctypes.windll.user32.GetParent(window.winfo_id())
-            for attr, color in ((20, 1), (35, 0x1c100a)):
+            for attr, color in ((20, 0), (35, 0xf3ede9)):
                 val = wintypes.DWORD(color)
                 ctypes.windll.dwmapi.DwmSetWindowAttribute(
                     wintypes.HWND(hwnd), attr, ctypes.byref(val), ctypes.sizeof(val))
-        window.after_idle(dark_caption)
+        window.after_idle(match_caption)
 
 
 def toolbar(editor, root, shortcuts):
@@ -44,7 +44,7 @@ def toolbar(editor, root, shortcuts):
     top.pack(fill="x")
     def button(label, command, right=False):
         fg = ACCENT if right else INK
-        bg = "#163240" if right else PAPER
+        bg = PAPER
         widget = tk.Button(top, text=label, command=command, font=(FACE, 10),
                            bg=bg, fg=fg, activebackground=HOVER, activeforeground=INK,
                            relief="flat", bd=0, highlightthickness=0,
@@ -70,6 +70,20 @@ def toolbar(editor, root, shortcuts):
         editor.text.focus_set()
         editor.text.event_generate("<<" + action + ">>")
 
+    def icon(glyph, action, hint):
+        item = button(glyph, action)
+        item.configure(font=("Segoe Fluent Icons", 11), padx=10, pady=6)
+        def enter(event):
+            item.configure(bg=HOVER)
+            editor.status.set(hint)
+        def leave(event):
+            item.configure(bg=PAPER)
+            if editor.status.get() == hint:
+                editor.status.set("")
+        item.bind("<Enter>", enter)
+        item.bind("<Leave>", leave)
+        return item
+
     menu("파일", [("새 메모", "Ctrl+T", shortcuts["n"]),
                   ("열기", "Ctrl+O", shortcuts["o"]),
                   ("저장", "Ctrl+S", shortcuts["s"]),
@@ -81,28 +95,58 @@ def toolbar(editor, root, shortcuts):
         ("실행 취소","Ctrl+Z","Undo"), ("다시 실행","Ctrl+Y","Redo"),
         ("잘라내기","Ctrl+X","Cut"), ("복사","Ctrl+C","Copy"),
         ("붙여넣기","Ctrl+V","Paste"), ("모두 선택","Ctrl+A","SelectAll"))])
-    tk.Frame(top, bg=LINE, width=1, height=18).pack(side="left", padx=8)
-    for label, key in (("열기","o"), ("저장","s"), ("비밀번호 저장","Shift-P"), ("찾기","f")):
-        button(label, shortcuts[key])
+    menu("보기", [("확대", "Ctrl++", lambda: editor.zoom(1)),
+                  ("축소", "Ctrl+−", lambda: editor.zoom(-1)),
+                  ("기본 크기", "Ctrl+0", lambda: editor.zoom(0)),
+                  ("자동 줄 바꿈", "", lambda: editor.text.configure(
+                      wrap="none" if editor.text["wrap"] == "word" else "word"))])
+    def divider():
+        tk.Frame(top, bg=LINE, width=1, height=17).pack(side="left", padx=9)
+    divider()
+    if sys.platform == "win32":
+        icon("\ue74e", shortcuts["s"], "저장   Ctrl+S")
+        icon("\ue72e", shortcuts["Shift-P"], "비밀번호 저장   Ctrl+Shift+P")
+        divider()
+        icon("\ue7a7", lambda: edit("Undo"), "실행 취소   Ctrl+Z")
+        icon("\ue7a6", lambda: edit("Redo"), "다시 실행   Ctrl+Y")
+        icon("\ue721", shortcuts["f"], "찾기   Ctrl+F")
+    else:
+        for label, key in (("저장","s"), ("비밀번호 저장","Shift-P"), ("찾기","f")):
+            button(label, shortcuts[key])
     button("Writer로 복사  ↗", shortcuts["Return"], True)
     tk.Frame(root, bg=LINE, height=1).pack(fill="x")
 
 
 def statusbar(editor, root):
-    bar = tk.Frame(root, bg=BAR, padx=14, pady=5)
+    bar = tk.Frame(root, bg="#f6f7f9", padx=14, pady=5)
     bar.pack(side="bottom", fill="x")
-    def label(side, **kwargs):
-        w = tk.Label(bar, anchor="w", bg=BAR, fg=MUTED, font=(FACE, 9), **kwargs)
-        w.pack(side=side, padx=6)
-        return w
+    tk.Frame(root, bg=LINE, height=1).pack(side="bottom", fill="x")
+
+    def label(side, **kw):
+        widget = tk.Label(bar, anchor="w", bg=bar["bg"], fg=MUTED, font=(FACE, 9), **kw)
+        widget.pack(side=side, padx=8)
+        return widget
+
     position = label("left")
+    count = label("left")
     label("right", text="UTF-8")
-    note = label("right", textvariable=editor.status)
+    scale = label("right", text="100%")
+    note = label("right")
     def update(event=None):
         line, column = editor.text.index("insert").split(".")
-        position.configure(text=f"{line}행  {int(column)+1}열")
-        note.configure(wraplength=max(300, root.winfo_width()-225))
-    for event in ("<KeyRelease>", "<ButtonRelease-1>", "<Configure>"):
+        position.configure(text=f"{line}행, {int(column)+1}열")
+        chars = editor.text.count("1.0", "end-1c", "chars")
+        count.configure(text=f"{chars[0] if chars else 0:,}자")
+        scale.configure(text=f"{round(100 * getattr(editor, 'point_size', 13)/13)}%")
+
+    def message(*args):
+        text = editor.status.get()
+        n = max(20, (root.winfo_width()-365)//13)
+        note.configure(text=text if len(text) <= n else text[:n//2]+"…"+text[-n//2:])
+    editor.status.trace_add("write", message)
+    editor.text.bind("<Configure>", lambda e: message(), add="+")
+    for event in ("<KeyRelease>", "<ButtonRelease-1>", "<Configure>", "<<ZoomChanged>>",
+                  "<<Modified>>", "<FocusIn>"):
         editor.text.bind(event, update, add="+")
 
 
@@ -115,6 +159,7 @@ class Rail(tk.Canvas):
         self.hitboxes = []
         self.hover = self.pressed = None
         self.pack(fill="x")
+        host.window.bind("<Alt-Down>", self.open_menu)
         self.bind("<Configure>", lambda e: self.draw(True))
         self.bind("<Motion>", self.motion)
         self.bind("<Leave>", self.leave)
@@ -155,16 +200,26 @@ class Rail(tk.Canvas):
         if action == "plus":
             self.host.add()
         elif action == "list":
-            menu = tk.Menu(self, tearoff=0, font=(FACE, 10))
-            for page in self.host.pages:
-                menu.add_command(label=self.host.book.tab(page, "text"),
-                                 command=lambda p=page: self.select(p))
-            menu.tk_popup(e.x_root, e.y_root)
+            self.open_menu()
         elif frame in self.host.pages:
             if action == "close":
                 self.host.close(frame)
             else:
                 self.select(frame)
+
+    def open_menu(self, event=None):
+        menu = tk.Menu(self, tearoff=0, font=(FACE, 10))
+        try:
+            for page in self.host.pages:
+                menu.add_command(label=self.host.book.tab(page, "text"),
+                                 command=lambda p=page: self.select(p))
+            menu.tk_popup(self.winfo_rootx()+self.winfo_width()-120,
+                          self.winfo_rooty()+self.winfo_height())
+        finally:
+            menu.grab_release()
+            if sys.platform == "win32":
+                menu.destroy()
+        return "break"
 
     def select(self, frame):
         self.host.book.select(frame)
@@ -185,7 +240,7 @@ class Rail(tk.Canvas):
         idx = book.index("current")
         width = max(120, self.winfo_width()-100)
         labels = [book.tab(f, "text") for f in frames]
-        widths = [max(111, min(214, self.face.measure(label)+72)) for label in labels]
+        widths = [max(145, min(230, self.face.measure(label)+92)) for label in labels]
         self.first = min(self.first, idx)
         while sum(widths[self.first:idx+1]) > width and self.first < idx:
             self.first += 1
@@ -204,20 +259,28 @@ class Rail(tk.Canvas):
             self.shape(x, 6, end, 43, fill)
             if not active:
                 self.create_line(end, 16, end, 33, fill=LINE)
-            while self.face.measure(label)>size-64 and len(label)>2:
+            while self.face.measure(label)>size-85 and len(label)>2:
                 label = label.rstrip("…")[:-1]+"…"
             dirty = label.startswith("* ")
             if dirty:
                 label = label[2:]
-                self.create_oval(x+12, 21, x+18, 27, fill=ACCENT, outline="")
             color = INK if active else MUTED
-            self.create_text(x+(25 if dirty else 15), 24, text=label, font=self.face, fill=color, anchor="w")
+            tint = ACCENT if active else MUTED
+            self.create_line(x+15,31,x+15,17,x+23,17,x+27,21,x+27,31,x+15,31,
+                             fill=tint,width=1.3)
+            self.create_line(x+23,17,x+23,21,x+27,21,fill=tint)
+            for y in (24,27):
+                self.create_line(x+18,y,x+24,y,fill=tint)
+            self.create_text(x+37, 24, text=label, font=self.face, fill=color, anchor="w")
+            if dirty:
+                dot = x+46+self.face.measure(label)
+                self.create_oval(dot-3,21,dot+3,27,fill=ACCENT,outline="")
             cx = end-19
             if self.hover == close:
-                self.create_oval(cx-11, 13, cx+11, 35, fill="#434e62", outline="")
+                self.create_oval(cx-11, 13, cx+11, 35, fill="#d7dfe9", outline="")
             for sign in (1, -1):
                 self.create_line(cx-4, 24-4*sign, cx+4, 24+4*sign,
-                                 fill=INK if active or self.hover == close else MUTED, width=1.6)
+                                 fill=INK if active or self.hover == close else MUTED, width=1.25)
             self.hitboxes.extend([(x, end-34, select), (end-34, end, close)])
             x += size
         for key, symbol, cx in (("plus","＋",x+19), ("list","⌄",self.winfo_width()-24)):

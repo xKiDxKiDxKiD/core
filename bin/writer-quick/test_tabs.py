@@ -111,6 +111,28 @@ class TabTests(unittest.TestCase):
         self.assertEqual(self.notes.rail.first, 0)
         self.hit("close", self.first)
 
+    def test_korean_zoom_and_switch(self):
+        self.w.geometry("960x510+10000+10000")
+        self.w.deiconify()
+        self.w.update()
+        page = self.second
+        page.text.focus_force()
+        self.w.update()
+        page.text.insert("insert", " 한글 ㅁㄴㅇ ㄱㅏ 123 🙂")
+        expected = page.value()
+        pos = page.text.index("insert")
+        page.zoom(1)
+        self.w.update()
+        self.assertEqual(page.point_size, 14)
+        self.assertEqual(page.text.index("insert"), pos)
+        self.notes.next()
+        self.notes.next()
+        self.w.update()
+        self.assertEqual(page.value(), expected)
+        self.assertEqual(page.text.index("insert"), pos)
+        page.zoom(0)
+        self.assertEqual(page.point_size, 13)
+
     def test_keybindings(self):
         self.w.geometry("+10000+10000")
         self.w.deiconify()

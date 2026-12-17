@@ -1,0 +1,137 @@
+# SPDX-License-Identifier: MPL-2.0
+import tempfile
+from pathlib import Path
+import sys
+import unittest
+if sys.platform != "win32":
+    raise unittest.SkipTest("Windows desktop tests")
+from unittest import TestCase
+from unittest.mock import patch
+from PySide6.QtGui import QInputMethodEvent
+from PySide6.QtTest import QTest
+from desktop import QApplication, Window, QSettings, Qt, QTabBar
+
+
+class DesktopTests(TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+        cls.app.setStyle("Fusion")
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.folder = Path(tmp.name)
+        self.settings = QSettings(tmp.name+"/pref.ini", QSettings.IniFormat)
+        self.w = Window(self.folder, self.settings)
+        self.w.move(10000,10000)
+        self.w.show()
+        self.app.processEvents()
+        self.addCleanup(self.finish)
+
+    def finish(self):
+        for i in range(self.w.pages.count()):
+            page = self.w.pages.widget(i)
+            page.preedit = False
+            page.document().setModified(False)
+        self.w.close()
+        self.app.processEvents()
+
+    def test_composition(self):
+        e = self.w.page()
+        def ime(pre="", commit=""):
+            event = QInputMethodEvent(pre, [])
+            event.setCommitString(commit)
+            self.app.sendEvent(e, event)
+        for p in ("ㅎ","하","한"):
+            ime(p)
+            self.assertEqual(e.value(),"")
+            self.assertTrue(e.preedit)
+        ime("ㄱ","한")
+        self.assertEqual(e.value(),"한")
+        ime("그")
+        ime("글")
+        ime("", "글")
+        self.assertEqual(e.value(),"한글")
+        self.assertEqual(e.textCursor().position(),2)
+        ime("ㅅ")
+        ime()
+        self.assertEqual(e.value(),"한글")
+        self.w.toggle()
+        self.assertEqual(e.value(),"한글")
+
+    def test_theme_and_caption(self):
+        w = self.w
+        self.assertFalse(w.page().document().isModified())
+        w.theme_button.click()
+        self.assertTrue(self.settings.value("dark",type=bool))
+        self.assertFalse(w.page().document().isModified())
+        self.assertEqual(w.tabs.parent(),w.max_button.parent())
+        self.assertLess(w.tabs.geometry().right(),w.max_button.x())
+        w.max_button.click()
+        self.app.processEvents()
+        self.assertTrue(w.isMaximized())
+        w.max_button.click()
+        self.app.processEvents()
+        self.assertFalse(w.isMaximized())
+
+    def test_tabs(self):
+        w=self.w
+        first=w.page()
+        first.insertPlainText("첫 메모")
+        second=w.add()
+        second.insertPlainText("두 번째")
+        self.assertNotEqual(first.journal.key,second.journal.key)
+        close=w.tabs.tabButton(0,QTabBar.RightSide)
+        with patch.object(w,"confirm",return_value=False):
+            close.click()
+        self.assertEqual(w.pages.count(),2)
+        self.assertIs(w.page(),second)
+        with patch.object(w,"confirm",return_value=True):
+            close.click()
+        self.assertIs(w.page(),second)
+        self.assertEqual(w.page().value(),"두 번째")
+        for _ in range(10):
+            w.add()
+        self.app.processEvents()
+        self.assertLess(w.tabs.geometry().right(),w.theme_button.x())
+        w.step(1)
+        self.assertIs(w.page(),second)
+
+    def test_file(self):
+        w=self.w
+        path=self.folder/"한글.txt"
+        path.write_bytes("첫 줄\r\n마지막".encode("utf-8-sig"))
+        w.open(path)
+        self.assertEqual(w.page().value(),"첫 줄\n마지막")
+        w.page().insertPlainText("🙂")
+        self.assertTrue(w.save())
+        self.assertEqual(path.read_bytes(),"🙂첫 줄\r\n마지막".encode("utf-8-sig"))
+        w.page().insertPlainText("저장 안 함")
+        path.write_bytes(b"outside")
+        with patch.object(w,"error"):
+            self.assertFalse(w.save())
+        self.assertEqual(path.read_bytes(),b"outside")
+
+    def test_encrypted_export(self):
+        w=self.w
+        page=w.page()
+        page.insertPlainText("한국어 편집")
+        page.password="test-passphrase"
+        with patch("desktop.snapshot",return_value=self.folder/"a.docx") as create, \
+                patch.object(w,"launch") as launch:
+            w.promote()
+            create.assert_called_once_with("한국어 편집",password=page.password)
+            launch.assert_called_once_with(self.folder/"a.docx")
+        self.assertTrue(page.document().isModified())
+
+    def test_shortcuts(self):
+        w=self.w
+        w.activateWindow()
+        self.app.processEvents()
+        QTest.keyClick(w.page(),Qt.Key_T,Qt.ControlModifier)
+        self.assertEqual(w.tabs.count(),2)
+        QTest.keyClick(w.page(),Qt.Key_Tab,Qt.ControlModifier)
+        self.assertEqual(w.tabs.currentIndex(),0)
+        QTest.keyClick(w.page(),Qt.Key_W,Qt.ControlModifier)
+        self.assertEqual(w.tabs.count(),1)

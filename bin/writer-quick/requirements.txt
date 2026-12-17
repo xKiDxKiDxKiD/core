@@ -2,3 +2,4 @@ pyrage==1.4.0
 pywin32==312; sys_platform == "win32"
 python-docx==1.2.0
 msoffcrypto-tool==6.1.2
+PySide6-Essentials==6.12.1; sys_platform == "win32"

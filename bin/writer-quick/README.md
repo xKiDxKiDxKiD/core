@@ -6,8 +6,7 @@ source tree and does not change the default Writer executable or file associatio
 
 ## Run
 
-Use Python 3.10+ with Tk. Install dependencies with `python -m pip install -r requirements.txt`. On Windows, run `python quick.py` or
-`pythonw quick.py`. On Linux, run `python3 quick.py` with Tk available.
+Use Python 3.12. Install dependencies with `python -m pip install -r requirements.txt`. On Windows, run `pythonw desktop.py` for the Qt editor or `python quick.py` for the legacy Tk interface. On Linux, run `python3 quick.py` with Tk available.
 Pass a text file as the first argument to open it at launch.
 
 - Ctrl+T or Ctrl+N creates a new tab. Ctrl+Tab switches tabs, Ctrl+W closes one. Ctrl+O, Ctrl+S and Ctrl+Shift+S open, save and save as.
@@ -30,9 +29,15 @@ and do not lock out concurrent writers.
 
 ## 탭 사용법
 
-제목 옆의 × 또는 마우스 가운데 버튼으로 탭을 닫습니다. 청록색 점은 아직
-저장하지 않은 변경을 뜻합니다. ＋로 새 메모를 추가하고 오른쪽 화살표에서
+제목 옆의 × 또는 마우스 가운데 버튼으로 탭을 닫습니다. 제목 뒤의 점은 아직
+저장하지 않은 변경을 뜻합니다. ＋로 새 메모를 추가하고 탭 옆 화살표에서
 전체 목록을 확인할 수 있습니다. Ctrl+Tab과 Ctrl+Shift+Tab으로 이동합니다.
+
+보기 메뉴와 Ctrl+마우스 휠로 글자 크기를 조절하고 Ctrl+0으로 초기화합니다.
+Windows 3.0은 Qt 입력기로 조합 중인 문자와 확정된 글을 구분합니다. 한글을
+직접 재조합하지 않습니다. 탭 줄의 빈 곳을 끌어 이동하고 두 번 눌러 최대화합니다.
+달 또는 해 아이콘과 Ctrl+Shift+D로 밝은 화면과 어두운 화면을 전환합니다.
+테마 설정은 Windows 사용자별로 유지됩니다. LibreOffice는 문서 전환 때만 시작합니다.
 
 ## 비밀번호와 복구
 
