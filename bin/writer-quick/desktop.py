@@ -8,7 +8,7 @@ import sys
 
 from PySide6.QtCore import Qt, QSettings, QTimer, QEvent, QSize, QPointF
 from PySide6.QtGui import QAction, QColor, QFont, QIcon, QPainter, QPainterPath, QPixmap, QTextCursor
-from PySide6.QtWidgets import (QApplication, QWidget, QFrame, QHBoxLayout, QVBoxLayout,
+from PySide6.QtWidgets import (QApplication, QWidget, QDialog, QFrame, QHBoxLayout, QVBoxLayout,
     QTabBar, QStackedWidget, QPlainTextEdit, QLabel, QPushButton, QMenu, QInputDialog,
     QLineEdit, QFileDialog, QMessageBox, QSizePolicy, QStyle, QStyleOptionButton, QStylePainter)
 
@@ -164,6 +164,78 @@ def glyph(symbol, color, *, tab=False):
     centered_symbol(painter, pix.rect(), symbol, QFont("Segoe Fluent Icons", 18), QColor(color))
     painter.end()
     return QIcon(pix)
+
+
+class ClosePrompt(QDialog):
+    DISCARD = 2
+
+    def __init__(self, parent, name):
+        super().__init__(parent, Qt.Dialog | Qt.FramelessWindowHint)
+        self.setAttribute(Qt.WA_TranslucentBackground)
+        self.setWindowTitle("메모 닫기")
+        self.setFixedWidth(432)
+        bg, fg, sub, line, soft, accent = (
+            ("#24262b", "#f6f7fa", "#b6bcc7", "#444852", "#31343c", "#94c5ff")
+            if parent.dark else
+            ("#ffffff", "#191e29", "#576171", "#dce1e9", "#eef2f8", "#155fd0"))
+        self.setStyleSheet(f"""
+            QFrame#card {{background:{bg}; border:1px solid {line}; border-radius:14px;}}
+            QLabel, QPushButton {{background:transparent; color:{fg}; border:none;
+                font:14px "Malgun Gothic"; padding:0;}}
+            QLabel#heading {{font-size:18px; font-weight:600;}}
+            QLabel#hint {{font-size:13px; color:{sub};}}
+            QPushButton {{border-radius:7px; border:1px solid transparent;}}
+            QPushButton#cancel {{border-color:{line};}}
+            QPushButton:hover {{background:{soft};}}
+            QPushButton#save {{background:{accent}; color:{bg}; font-weight:600;}}
+            QPushButton#save:hover {{background:{"#b9d9ff" if parent.dark else "#104ca9"};}}
+            QPushButton:focus {{border:2px solid {accent};}}
+            QPushButton#save:focus {{border:2px solid {accent};}}
+        """)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        card = QFrame()
+        card.setObjectName("card")
+        outer.addWidget(card)
+        body = QVBoxLayout(card)
+        body.setContentsMargins(24, 19, 24, 22)
+        body.setSpacing(6)
+        top = QHBoxLayout()
+        heading = QLabel("변경 내용을 저장할까요?")
+        heading.setObjectName("heading")
+        top.addWidget(heading, 1)
+        body.addLayout(top)
+
+        def button(row, key, text, width, action):
+            b = QPushButton(text)
+            b.setObjectName(key)
+            b.setFixedSize(width, 36)
+            b.setAutoDefault(False)
+            b.clicked.connect(action)
+            row.addWidget(b)
+            return b
+
+        self.dismiss = button(top, "dismiss", "✕", 36, self.reject)
+        self.dismiss.setAccessibleName("닫기")
+        filename = QLabel()
+        filename.setTextFormat(Qt.PlainText)
+        body.addWidget(filename)
+        filename.ensurePolished()
+        filename.setText(filename.fontMetrics().elidedText(name, Qt.ElideMiddle, 376))
+        filename.setToolTip(name)
+        hint = QLabel("저장하지 않으면 변경 내용이 사라집니다.")
+        hint.setObjectName("hint")
+        body.addWidget(hint)
+        body.addSpacing(18)
+        row = QHBoxLayout()
+        row.setSpacing(8)
+        body.addLayout(row)
+        self.discard = button(row, "discard", "저장 안 함", 94, lambda: self.done(self.DISCARD))
+        row.addStretch()
+        self.cancel = button(row, "cancel", "취소", 84, self.reject)
+        self.save = button(row, "save", "저장", 92, self.accept)
+        self.save.setDefault(True)
+        self.save.setFocus()
 
 
 class Window(QWidget):
@@ -400,7 +472,7 @@ class Window(QWidget):
         self.tabs.setTabToolTip(index, str(editor.path or name))
         self.tabs.setTabIcon(index, self.lock_icon if editor.password else self.doc_icon)
         if self.page() is editor:
-            self.setWindowTitle(name + " — Writer 경량판 3.1")
+            self.setWindowTitle(name + " — Writer 경량판 3.2")
 
     def status(self):
         ed = self.page()
@@ -665,16 +737,10 @@ class Window(QWidget):
         if not page.document().isModified():
             return True
         self.tabs.setCurrentIndex(i)
-        box = QMessageBox(self)
-        box.setWindowTitle("메모 닫기")
-        box.setText(f"{self.tabs.tabText(i).rstrip(' •')}의 변경 내용을 저장할까요?")
-        save = box.addButton("저장",QMessageBox.AcceptRole)
-        discard = box.addButton("저장 안 함",QMessageBox.DestructiveRole)
-        cancel = box.addButton("취소",QMessageBox.RejectRole)
-        box.setDefaultButton(save)
-        box.setEscapeButton(cancel)
-        box.exec()
-        return box.clickedButton() is discard or (box.clickedButton() is save and self.save())
+        prompt = ClosePrompt(self, page.path.name if page.path else f"메모 {page.number}")
+        result = prompt.exec()
+        prompt.deleteLater()
+        return result == ClosePrompt.DISCARD or (result == QDialog.Accepted and self.save())
 
     def close_tab(self, i=None):
         prior = self.page()

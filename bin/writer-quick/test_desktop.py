@@ -9,7 +9,7 @@ from unittest import TestCase
 from unittest.mock import patch
 from PySide6.QtGui import QInputMethodEvent
 from PySide6.QtTest import QTest
-from desktop import QApplication, Window, QSettings, Qt, QTabBar
+from desktop import ClosePrompt, QTimer, QApplication, Window, QSettings, Qt, QTabBar
 
 
 class DesktopTests(TestCase):
@@ -36,6 +36,52 @@ class DesktopTests(TestCase):
             page.document().setModified(False)
         self.w.close()
         self.app.processEvents()
+
+    def test_close_prompt(self):
+        w = self.w
+        page = w.page()
+        page.insertPlainText("테스트")
+        with patch.object(w, "save", return_value=False) as save:
+            QTimer.singleShot(0, lambda: QTest.keyClick(self.app.activeModalWidget(), Qt.Key_Escape))
+            self.assertFalse(w.confirm(0))
+            for attr in ("dismiss", "cancel"):
+                QTimer.singleShot(0, lambda: getattr(self.app.activeModalWidget(), attr).click())
+                self.assertFalse(w.confirm(0))
+            save.assert_not_called()
+            QTimer.singleShot(0, lambda: QTest.keyClick(self.app.activeModalWidget(), Qt.Key_Return))
+            w.close_tab(0)
+            save.assert_called_once()
+            self.assertIs(page, w.page())
+            self.assertTrue(page.document().isModified())
+            QTimer.singleShot(0, lambda: self.app.activeModalWidget().discard.click())
+            self.assertTrue(w.confirm(0))
+            save.assert_called_once()
+
+    def test_close_save_path_cancel_then_write(self):
+        w = self.w
+        w.page().insertPlainText("한글 원문")
+        w.add()
+        current = w.page()
+        path = self.folder / "새 메모.txt"
+        for target in ("", str(path)):
+            with patch("desktop.QFileDialog.getSaveFileName", return_value=(target, "")):
+                QTimer.singleShot(0, lambda: self.app.activeModalWidget().save.click())
+                w.close_tab(0)
+            self.assertIs(w.page(), current)
+            self.assertEqual(w.pages.count(), 1 if target else 2)
+            self.assertEqual(path.exists(), bool(target))
+        self.assertEqual(path.read_text(encoding="utf-8-sig"), "한글 원문")
+
+    def test_close_multiple_cancel(self):
+        w = self.w
+        w.page().insertPlainText("첫째")
+        w.add()
+        w.page().insertPlainText("둘째")
+        with patch.object(ClosePrompt, "exec", side_effect=[ClosePrompt.DISCARD, 0]):
+            self.assertFalse(w.close())
+        self.assertEqual(w.pages.count(), 2)
+        self.assertTrue(w.timer.isActive())
+        self.assertEqual(w.pages.widget(0).toPlainText(), "첫째")
 
     def test_composition(self):
         e = self.w.page()
