@@ -3,6 +3,28 @@
 import os
 from pathlib import Path
 import sys
+
+# Older Windows shortcuts still invoke quick.py with a Python lacking Qt.
+if __name__ == "__main__" and sys.platform == "win32":
+    if sys.argv[1:2] == ["--legacy-tk"]:
+        del sys.argv[1]
+    else:
+        try:
+            from importlib.util import find_spec
+            if find_spec("PySide6") is None:
+                import subprocess
+                runtime = Path(os.environ["LOCALAPPDATA"]) / "WriterQuick/runtime/Scripts/pythonw.exe"
+                subprocess.Popen([str(runtime), "-B", str(Path(__file__).with_name("desktop.py")),
+                                  *sys.argv[1:]])
+                sys.exit(0)
+            from desktop import main
+            sys.exit(main())
+        except Exception as exc:
+            import ctypes
+            ctypes.windll.user32.MessageBoxW(None, f"경량판을 열 수 없습니다.\n{exc}",
+                                             "Writer 실행 오류", 0x10)
+            sys.exit(1)
+
 import tkinter as tk
 import appearance as ui
 from tkinter import filedialog, messagebox, simpledialog, ttk

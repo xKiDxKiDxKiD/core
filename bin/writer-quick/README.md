@@ -6,7 +6,7 @@ source tree and does not change the default Writer executable or file associatio
 
 ## Run
 
-Use Python 3.12. Install dependencies with `python -m pip install -r requirements.txt`. On Windows, run `pythonw desktop.py` for the Qt editor or `python quick.py` for the legacy Tk interface. On Linux, run `python3 quick.py` with Tk available.
+Use Python 3.12. Install dependencies with `python -m pip install -r requirements.txt`. On Windows, run `pythonw desktop.py` or `python quick.py` for the Qt editor. Older shortcuts without Qt use the installed WriterQuick runtime under LocalAppData. Use `python quick.py --legacy-tk` only for the legacy Tk interface. On Linux, run `python3 quick.py` with Tk available.
 Pass a text file as the first argument to open it at launch.
 
 - Ctrl+T or Ctrl+N creates a new tab. Ctrl+Tab switches tabs, Ctrl+W closes one. Ctrl+O, Ctrl+S and Ctrl+Shift+S open, save and save as.
