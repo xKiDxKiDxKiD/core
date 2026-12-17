@@ -6,13 +6,13 @@ source tree and does not change the default Writer executable or file associatio
 
 ## Run
 
-Use Python 3.10+ with Tk. On Windows, run `python quick.py` or
+Use Python 3.10+ with Tk. Install dependencies with `python -m pip install -r requirements.txt`. On Windows, run `python quick.py` or
 `pythonw quick.py`. On Linux, run `python3 quick.py` with Tk available.
 Pass a text file as the first argument to open it at launch.
 
-- Ctrl+N, Ctrl+O, Ctrl+S and Ctrl+Shift+S create, open, save and save as.
+- Ctrl+T or Ctrl+N creates a new tab. Ctrl+Tab switches tabs, Ctrl+W closes one. Ctrl+O, Ctrl+S and Ctrl+Shift+S open, save and save as.
 - Ctrl+F searches from the cursor and wraps around.
-- Ctrl+Enter or **Writer로 복사** creates a new ODT under
+- Ctrl+Enter or **Writer로 복사** creates a new ODT (encrypted DOCX for protected notes) under
   `~/Writer Quick/` from the current text, including unsaved edits.
   The original stays open. The ODT and text file have separate edit histories.
   Use Writer for styles, images, tables, page layout and Save As DOCX.
@@ -27,6 +27,27 @@ It preserves a UTF-8 BOM and uniform CRLF, LF or CR endings. Mixed line
 endings and NUL bytes are refused. Use local regular files. Atomic replacement
 can change metadata and hard links. External modification checks use metadata
 and do not lock out concurrent writers.
+
+## 비밀번호와 복구
+
+- **비밀번호 저장** 또는 Ctrl+Shift+P로 비밀번호를 두 번 입력하고
+  새 `.docx` 파일로 저장합니다. Word와 Writer에서 비밀번호로 열 수 있습니다.
+  경량판에서 다시 편집하려면 저장 창에서 `.age`를 선택하세요.
+  기존 `.age`는 경량판에서 열어 비밀번호 저장으로 새 DOCX를 만드세요.
+  DOCX를 열면 전체판으로 연결합니다. 경량판은 기존 서식 문서를 가져오지 않습니다.
+  이전에 저장한 평문 원본은 그대로 남습니다. 이전 사본도 소급 암호화되지 않습니다.
+- 경량판 전용 파일은 pyrage의 age 비밀번호 형식을 사용합니다. 암호를 잊으면 복구할 수 없습니다.
+  열어 둔 동안에는 재저장과 복구본 작성에 쓸 비밀번호를 메모리에 보관합니다.
+  암호 문서에서 Writer로 복사하면 같은 비밀번호의 DOCX를 새로 만듭니다.
+  DOCX는 python-docx와 msoffcrypto-tool로 메모리에서 만들고 복호화 대조 후 기록합니다.
+  msoffcrypto-tool의 OOXML 암호화는 실험 기능입니다. 중요한 문서는 별도 백업을 유지하세요.
+- Windows에서 변경한 글은 5초마다 확인하고 최근 두 복구본을 사용자 계정으로
+  보호합니다. 암호 문서는 동일한 비밀번호로 별도 암호화합니다. 다음 실행 시
+  복구 여부를 묻습니다. Ctrl+Shift+R로도 확인할 수 있습니다.
+- 복구본은 Windows 사용자 프로필 아래 WriterQuick/Recovery에 저장됩니다.
+  정상 저장 또는 명시적으로 변경 사항을 버린 뒤에는 해당 복구본을 정리합니다.
+  저장 중 장애나 장치 고장, 전원 차단 직전 입력까지 보존을 보장하지 않습니다.
+- rust/는 Windows용 별도 소스 초안입니다. 실행 중인 편집기와 분리되어 있습니다.
 
 ## Verify
 

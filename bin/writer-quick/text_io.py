@@ -6,8 +6,11 @@ import tempfile
 from pathlib import Path
 
 
-def read_text(path):
+def read_text(path, password=None):
     raw = Path(path).read_bytes()
+    if password:
+        from protected import crypt
+        raw = crypt(raw, password, True)
     text = raw.decode("utf-8-sig")
     if "\0" in text:
         raise ValueError("바이너리 파일은 편집할 수 없습니다.")
@@ -24,12 +27,19 @@ def fingerprint(path):
     return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns
 
 
-def save_text(path, text, newline, bom, expected):
+def save_text(path, text, newline, bom, expected, password=None):
+    raw = text.replace("\n", newline).encode("utf-8-sig" if bom else "utf-8")
+    if password:
+        from protected import crypt
+        raw = crypt(raw, password)
+    return write_bytes(path, raw, expected)
+
+
+def write_bytes(path, raw, expected):
     path = Path(path)
     mode = stat.S_IMODE(path.stat().st_mode) if path.exists() else None
     if mode is not None and not mode & 0o222:
         raise PermissionError(str(path))
-    raw = text.replace("\n", newline).encode("utf-8-sig" if bom else "utf-8")
     tmp = tempfile.NamedTemporaryFile(dir=path.parent, delete=False)
     try:
         with tmp:

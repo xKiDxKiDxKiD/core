@@ -99,6 +99,7 @@ class TestQuick(unittest.TestCase):
         except quick.tk.TclError as err:
             self.skipTest(str(err))
         self.addCleanup(root.destroy)
+        self.addCleanup(root.update_idletasks)
         root.geometry("+10000+10000")
         with patch.object(quick.Editor, "promote") as promote, \
                 patch.object(quick.Editor, "open") as open_file, \
@@ -135,6 +136,7 @@ class TestQuick(unittest.TestCase):
             self.skipTest(str(err))
         root.withdraw()
         self.addCleanup(root.destroy)
+        self.addCleanup(root.update_idletasks)
         with patch("launcher.launch_writer") as launch:
             editor = quick.Editor(root)
             self.path.write_bytes(b"hello")

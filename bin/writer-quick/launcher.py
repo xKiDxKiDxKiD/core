@@ -14,6 +14,10 @@ def find_writer():
             return path
         raise FileNotFoundError("WRITER_QUICK_SOFFICE 경로를 확인하세요.")
     if sys.platform == "win32":
+        if os.environ.get("LOCALAPPDATA"):
+            local = Path(os.environ["LOCALAPPDATA"]) / "WriterQuick/LibreOffice/program/soffice.exe"
+            if local.is_file():
+                return local
         for key in ("ProgramW6432", "ProgramFiles", "ProgramFiles(x86)"):
             if os.environ.get(key):
                 path = Path(os.environ[key]) / "LibreOffice/program/soffice.exe"
@@ -31,4 +35,10 @@ def find_writer():
 
 
 def launch_writer(path):
-    return subprocess.Popen([str(find_writer()), "--writer", str(Path(path).absolute())])
+    writer = find_writer()
+    args = [str(writer)]
+    if sys.platform == "win32" and os.environ.get("LOCALAPPDATA"):
+        base = Path(os.environ["LOCALAPPDATA"]) / "WriterQuick"
+        if writer == base / "LibreOffice/program/soffice.exe":
+            args.append("-env:UserInstallation=" + (base / "FullProfile").as_uri())
+    return subprocess.Popen([*args, "--writer", str(Path(path).absolute())])

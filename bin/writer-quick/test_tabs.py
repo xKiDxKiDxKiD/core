@@ -1,0 +1,80 @@
+# SPDX-License-Identifier: MPL-2.0
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+import quick
+
+
+class TabTests(unittest.TestCase):
+    def setUp(self):
+        try:
+            self.w = quick.tk.Tk()
+        except quick.tk.TclError as err:
+            self.skipTest(str(err))
+        self.addCleanup(self.w.destroy)
+        self.w.withdraw()
+        self.notes = quick.Notes(self.w)
+        self.first = self.notes.current()
+        self.first.text.insert("1.0", "첫 메모")
+        self.second = self.notes.add()
+        self.second.text.insert("1.0", "두 번째")
+        self.w.update()
+
+    def test_isolation(self):
+        self.first.password = "test-only"
+        self.assertIsNone(self.second.password)
+        if self.first.journal:
+            self.assertNotEqual(self.first.journal.key, self.second.journal.key)
+        self.second.text.edit_undo()
+        self.assertEqual(self.first.value(), "첫 메모")
+        self.assertEqual(self.second.value(), "")
+        self.notes.next()
+        self.assertIs(self.first, self.notes.current())
+
+    def test_cancel_close(self):
+        with patch("quick.messagebox.askyesnocancel", return_value=None):
+            self.notes.close()
+        self.assertEqual(len(self.notes.pages), 2)
+        with patch("quick.messagebox.askyesnocancel", side_effect=[False, None]):
+            self.notes.quit()
+        self.assertEqual(len(self.notes.pages), 2)
+        self.assertEqual(self.first.value(), "첫 메모")
+        self.assertTrue(self.second.text.edit_modified())
+
+    def test_last_tab(self):
+        with patch("quick.messagebox.askyesnocancel", return_value=False):
+            self.notes.close()
+            self.notes.close()
+        self.assertEqual(len(self.notes.pages), 1)
+        self.assertEqual(self.notes.current().value(), "")
+
+    def test_open_and_duplicate(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "파일.txt"
+            path.write_text("저장본", encoding="utf-8")
+            self.notes.open(path)
+            self.assertEqual(self.notes.current().value(), "저장본")
+            self.notes.next()
+            self.notes.open(path)
+            self.assertEqual(len(self.notes.pages), 3)
+            with patch("quick.filedialog.asksaveasfilename", return_value=str(path)), \
+                    patch("quick.messagebox.showerror"):
+                self.assertFalse(self.first.save(True))
+            self.assertEqual(path.read_text(encoding="utf-8"), "저장본")
+            self.assertEqual(self.second.value(), "두 번째")
+
+    def test_keybindings(self):
+        self.w.geometry("+10000+10000")
+        self.w.deiconify()
+        self.w.update()
+        self.second.text.focus_force()
+        self.w.update()
+        for key, total in [("t", 3), ("n", 4), ("w", 3)]:
+            self.notes.current().text.event_generate("<Control-" + key + ">")
+            self.w.update()
+            self.assertEqual(len(self.notes.pages), total)
+        self.notes.current().text.event_generate("<Control-Tab>")
+        self.w.update()
+        self.assertIs(self.first, self.notes.current())
+        self.assertEqual(self.second.value(), "두 번째")
